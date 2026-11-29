@@ -9,7 +9,7 @@
 CXX      ?= g++
 CXXFLAGS ?= -std=c++20 -Wall -Wextra -O2
 TARGET   := settlers
-SRC      := main.cpp board.cpp game.cpp player.cpp render.cpp
+SRC      := main.cpp board.cpp game.cpp player.cpp render.cpp save.cpp
 OBJ      := $(SRC:.cpp=.o)
 
 # ---- raylib flags per platform ----

@@ -1,6 +1,7 @@
 #pragma once
 #include <array>
 #include <random>
+#include <string>
 #include <vector>
 #include "raylib.h"
 #include "board.h"
@@ -31,6 +32,8 @@ public:
     bool tradeActive = false;
     bool playerTrade = false;
     int tradeTargetPlayer = -1;
+
+    std::string saveName;                  // empty until first save/load; later saves overwrite it
 
     bool showError = false; 
     std::string errorMessage;

@@ -13,5 +13,5 @@ FetchContent_Declare(raylib
     GIT_SHALLOW TRUE)
 FetchContent_MakeAvailable(raylib)
 
-add_executable(settlers main.cpp board.cpp game.cpp player.cpp render.cpp)
+add_executable(settlers main.cpp board.cpp game.cpp player.cpp render.cpp save.cpp)
 target_link_libraries(settlers PRIVATE raylib)
