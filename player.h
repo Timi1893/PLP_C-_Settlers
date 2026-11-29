@@ -1,6 +1,7 @@
 #pragma once
 #include <map>
 #include <string>
+#include <vector>
 #include "types.h"
 
 struct Player {
@@ -14,5 +15,8 @@ struct Player {
         {BuildingType::Road, 15}
     };
     std::vector<Resource> ports;
+    std::vector<DevCard> devCards;      // playable
+    std::vector<DevCard> newDevCards;   // bought this turn, playable from next turn
+    int knightsPlayed = 0;
 };
 

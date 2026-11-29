@@ -14,7 +14,7 @@
 //   D                 : toggle index labels (matches board_indexing.png)
 
 int main() {
-    const int screenW = 1150, screenH = 820;
+    const int screenW = 1300, screenH = 820;
     InitWindow(screenW, screenH, "Settlers");
     SetTargetFPS(60);
 
@@ -31,6 +31,7 @@ int main() {
     int lastRoll = 0;
     game.phase = Phase::Setup;
     game.createSetupPhasePlacingOrder();
+    game.createDevDeck();
     game.currentPlayer = game.setupPlacingOrder[0];
 
     while (!WindowShouldClose() && game.phase == Phase::Setup) {
@@ -74,6 +75,7 @@ int main() {
             game.tradeOfferResource = Resource::None;
         }
         if (IsKeyPressed(KEY_TAB)) {
+            game.endTurnDevCards();
             game.robberyActive = false;
             game.robberMoved = false;
             game.tradeActive = false;
@@ -105,9 +107,14 @@ int main() {
                 }
             }
         }
-        if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
+        if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && !game.showError && !game.devDialogOpen()) {
             Vector2 m = GetMousePosition();
-            if (game.tradeActive) {
+            Player& me = game.players[game.currentPlayer];
+            if (buyDevCardAt(game.currentPlayer, m)) {
+                game.buyDevCard();
+            } else if (devCardsAt(game.currentPlayer, m) && !(me.devCards.empty() && me.newDevCards.empty())) {
+                game.showDevCardsDialog = true;
+            } else if (game.tradeActive) {
                 game.handleTradeClick(resourceBtnOrigin, m);
             } else {
                 game.handleGameClick(layout, board, m, lastRoll);
@@ -129,6 +136,21 @@ int main() {
             DrawLineEx(layout.corners[ROAD_LINKS[r].corners[0]], layout.corners[ROAD_LINKS[r].corners[1]], 4, YELLOW);
 
         drawGameSideboard(game, lastRoll);
+
+        // ---- development card dialogs ----
+        if (game.showBoughtCard && drawBoughtCardDialog(game.lastBoughtCard))
+            game.showBoughtCard = false;
+        if (game.showDevCardsDialog) {
+            int res = drawDevCardsDialog(game.players[game.currentPlayer], game.devCardPlayedThisTurn);
+            if (res == DEV_DIALOG_CLOSED) game.showDevCardsDialog = false;
+            else if (res >= 0) { game.showDevCardsDialog = false; game.playDevCard(static_cast<DevCard>(res)); }
+        }
+        if (game.pendingChoice != PendingChoice::None) {
+            const char* title = game.pendingChoice == PendingChoice::Monopoly
+                ? "Monopoly: choose a resource"
+                : TextFormat("Year of Plenty: choose a resource (%d left)", game.yearOfPlentyLeft);
+            if (Resource r = drawResourceChoiceDialog(title); r != Resource::None) game.resolveResourceChoice(r);
+        }
         DrawText("TAB end move  T trade  D indices", 20, screenH - 30, 18, GRAY);
         if (game.tradeActive && game.playerTrade) DrawText("TRADING WITH PLAYER", 860, 680, 24, YELLOW);
         else if (game.tradeActive) DrawText("TRADING", 860, 680, 24, YELLOW);

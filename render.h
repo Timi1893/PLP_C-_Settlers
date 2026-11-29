@@ -34,5 +34,14 @@ bool oreAt  (Vector2 origin, Vector2 p);
 void drawSetupSideboard(const Game& game);
 void drawGameSideboard(const Game& game, int lastRoll);
 int playerAt(Vector2 p);   // player block under p in the game side panel, or NONE
+
+// Development cards
+bool buyDevCardAt(int player, Vector2 p);    // dark grey "Buy" box left of that player's resources
+bool devCardsAt(int player, Vector2 p);      // dark grey box next to that player's name
+bool drawBoughtCardDialog(DevCard card);     // true when closed
+constexpr int DEV_DIALOG_NONE = -1, DEV_DIALOG_CLOSED = -2;
+int  drawDevCardsDialog(const Player& player, bool alreadyPlayed);   // DevCard index clicked, or DEV_DIALOG_*
+Resource drawResourceChoiceDialog(const char* title);                // chosen resource, or Resource::None
+const char* devCardName(DevCard c);
 Color playerColor(int player);
 const char* resourceName(Resource r);

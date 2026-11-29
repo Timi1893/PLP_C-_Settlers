@@ -11,6 +11,7 @@ struct BoardLayout;
 
 enum class Phase { Setup, Main };
 enum class SetupStep { PlaceHouse, PlaceRoad };
+enum class PendingChoice { None, YearOfPlenty, Monopoly };
 
 
 class Game {
@@ -20,6 +21,7 @@ public:
     int currentPlayer;
     int winningPlayer = -1;
     int playerWithLongestRoad = -1;
+    int playerWithLargestArmy = -1;
     Phase phase = Phase::Setup;
     SetupStep setupStep = SetupStep::PlaceHouse;
     int setupTurn = 0;               
@@ -36,6 +38,17 @@ public:
     Resource tradeRequestResource = Resource::None;
     Resource tradeOfferResource = Resource::None;
 
+    // ---- development cards ----
+    std::vector<DevCard> devDeck;
+    DevCard lastBoughtCard = DevCard::Knight;
+    bool showBoughtCard = false;           // "you bought X" dialog
+    bool showDevCardsDialog = false;       // "your cards" dialog
+    bool devCardPlayedThisTurn = false;
+    bool knightRobber = false;             // Knight played: robber must be moved
+    int freeRoads = 0;                     // Road Building
+    PendingChoice pendingChoice = PendingChoice::None;
+    int yearOfPlentyLeft = 0;
+
 
 
     int rollDice();
@@ -46,6 +59,14 @@ public:
     void handleTradeClick(Vector2 o, Vector2 p);
     void computeVictoryPoints(Board& board);
     void computeLongestRoad(Board& board);
+
+    void createDevDeck();
+    void buyDevCard();
+    void playDevCard(DevCard card);
+    void resolveResourceChoice(Resource r);
+    void endTurnDevCards();
+    void computeLargestArmy();
+    bool devDialogOpen() const { return showBoughtCard || showDevCardsDialog || pendingChoice != PendingChoice::None; }
 
 private:
     std::mt19937 rng{std::random_device{}()};

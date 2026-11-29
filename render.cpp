@@ -1,5 +1,7 @@
 #include "render.h"
 #include "raymath.h"
+#include "raygui.h"
+#include <algorithm>
 #include <string>
 
 namespace {
@@ -38,11 +40,6 @@ Rectangle resourceButtonRect(Vector2 origin, Resource r) {
     return { origin.x + static_cast<int>(r) * (BTN_SIZE + BTN_GAP), origin.y, BTN_SIZE, BTN_SIZE };
 }
 
-void drawCenteredText(const char* text, Vector2 pos, int fontSize, Color color) {
-    int w = MeasureText(text, fontSize);
-    DrawText(text, (int)(pos.x - w / 2.f), (int)(pos.y - fontSize / 2.f), fontSize, color);
-}
-
 // ---- side panel layout (shared by drawing and playerAt) ----
 constexpr int PANEL_X = 860, PANEL_Y = 30, PANEL_W = 280;
 constexpr int HEADER_H = 50;                     // "Last roll" / "Setup turn" line
@@ -52,6 +49,32 @@ constexpr int GAME_BLOCK_H = 26 + 5 * 18 + 14;   // game: name + 5 resources + g
 Rectangle playerBlockRect(int p) {
     return { (float)PANEL_X - 6, (float)(PANEL_Y + HEADER_H + p * GAME_BLOCK_H) - 4,
              (float)PANEL_W, (float)GAME_BLOCK_H - 6 };
+}
+
+// left column next to the side panel: card box beside the name, buy box beside the resources
+Rectangle devCardsButtonRect(int p) {
+    float y = (float)(PANEL_Y + HEADER_H + p * GAME_BLOCK_H);
+    return { (float)PANEL_X - 62, y, 48, 22 };
+}
+Rectangle buyDevCardButtonRect(int p) {
+    float y = (float)(PANEL_Y + HEADER_H + p * GAME_BLOCK_H) + 26;
+    return { (float)PANEL_X - 62, y, 48, 5 * 18 };
+}
+
+const char* devCardDescription(DevCard c) {
+    switch (c) {
+        case DevCard::Knight:       return "Move the robber to another tile\nand steal 1 card from a player there.\nCounts towards Largest Army.";
+        case DevCard::RoadBuilding: return "Build 2 roads for free.";
+        case DevCard::YearOfPlenty: return "Take any 2 resources from the bank.";
+        case DevCard::Monopoly:     return "Name a resource: every other player\ngives you all of theirs.";
+        case DevCard::VictoryPoint: return "Worth 1 victory point.\nCounted automatically.";
+    }
+    return "";
+}
+
+void drawCenteredText(const char* text, Vector2 pos, int fontSize, Color color) {
+    int w = MeasureText(text, fontSize);
+    DrawText(text, (int)(pos.x - w / 2.f), (int)(pos.y - fontSize / 2.f), fontSize, color);
 }
 
 } // namespace
@@ -238,6 +261,24 @@ void drawGameSideboard(const Game& game, int lastRoll) {
             DrawText(TextFormat("%s (%d) [LONGEST ROAD]", pl.name.c_str(), pl.points), x + 24, y, 20, nameColor);
         else
             DrawText(TextFormat("%s (%d)", pl.name.c_str(), pl.points), x + 24, y, 20, nameColor);
+
+        // dev card boxes (left of the panel)
+        Vector2 mouse = GetMousePosition();
+        int cardCount = (int)(pl.devCards.size() + pl.newDevCards.size());
+        if (cardCount > 0) {
+            Rectangle cr = devCardsButtonRect(p);
+            DrawRectangleRec(cr, DARKGRAY);
+            DrawRectangleLinesEx(cr, 2, p == game.currentPlayer && CheckCollisionPointRec(mouse, cr) ? YELLOW : BLACK);
+            drawCenteredText(TextFormat("%d", cardCount), {cr.x + cr.width / 2, cr.y + cr.height / 2}, 16, RAYWHITE);
+        }
+        if (p == game.currentPlayer) {
+            Rectangle br = buyDevCardButtonRect(p);
+            DrawRectangleRec(br, DARKGRAY);
+            DrawRectangleLinesEx(br, 2, CheckCollisionPointRec(mouse, br) ? YELLOW : BLACK);
+            drawCenteredText("Buy", {br.x + br.width / 2, br.y + br.height / 2 - 9}, 16, RAYWHITE);
+            drawCenteredText("card", {br.x + br.width / 2, br.y + br.height / 2 + 9}, 16, RAYWHITE);
+        }
+
         y += 26;
         for (int r = 0; r < 5; r++) {
             auto it = pl.resources.find(static_cast<Resource>(r));
@@ -253,4 +294,66 @@ int playerAt(Vector2 p) {
     for (int i = 0; i < 4; i++)
         if (CheckCollisionPointRec(p, playerBlockRect(i))) return i;
     return NONE;
+}
+
+// ===================== development cards =====================
+
+const char* devCardName(DevCard c) {
+    static const char* names[] = {"Knight", "Road Building", "Year of Plenty", "Monopoly", "Victory Point"};
+    return names[static_cast<int>(c)];
+}
+
+bool buyDevCardAt(int player, Vector2 p) { return CheckCollisionPointRec(p, buyDevCardButtonRect(player)); }
+bool devCardsAt (int player, Vector2 p)  { return CheckCollisionPointRec(p, devCardsButtonRect(player)); }
+
+bool drawBoughtCardDialog(DevCard card) {
+    Rectangle win = {225, 290, 420, 210};
+    DrawRectangle(0, 0, GetScreenWidth(), GetScreenHeight(), {0, 0, 0, 120});
+    bool closed = GuiWindowBox(win, "Development card bought") != 0;
+    DrawText(devCardName(card), (int)win.x + 20, (int)win.y + 40, 24, DARKGRAY);
+    DrawText(devCardDescription(card), (int)win.x + 20, (int)win.y + 75, 18, GRAY);
+    if (GuiButton({win.x + win.width / 2 - 50, win.y + win.height - 44, 100, 30}, "OK")) closed = true;
+    return closed;
+}
+
+int drawDevCardsDialog(const Player& player, bool alreadyPlayed) {
+    Rectangle win = {175, 170, 520, 70 + NUM_DEV_CARD_TYPES * 80};
+    DrawRectangle(0, 0, GetScreenWidth(), GetScreenHeight(), {0, 0, 0, 120});
+    int result = DEV_DIALOG_NONE;
+    if (GuiWindowBox(win, "Your development cards")) result = DEV_DIALOG_CLOSED;
+
+    float y = win.y + 40;
+    for (int i = 0; i < NUM_DEV_CARD_TYPES; i++) {
+        DevCard c = static_cast<DevCard>(i);
+        int ready = (int)std::count(player.devCards.begin(), player.devCards.end(), c);
+        int fresh = (int)std::count(player.newDevCards.begin(), player.newDevCards.end(), c);
+        if (ready + fresh == 0) continue;
+
+        bool playable = ready > 0 && c != DevCard::VictoryPoint && !alreadyPlayed;
+        if (!playable) GuiDisable();
+        const char* label = fresh > 0 ? TextFormat("%s  x%d  (+%d new)", devCardName(c), ready, fresh)
+                                      : TextFormat("%s  x%d", devCardName(c), ready);
+        if (GuiButton({win.x + 20, y, 220, 50}, label)) result = i;
+        GuiEnable();
+        DrawText(devCardDescription(c), (int)win.x + 255, (int)y + 2, 14, DARKGRAY);
+        y += 70;
+    }
+    if (alreadyPlayed) DrawText("You already played a card this turn.", (int)win.x + 20, (int)(win.y + win.height - 26), 16, MAROON);
+    return result;
+}
+
+Resource drawResourceChoiceDialog(const char* title) {
+    Rectangle win = {225, 330, 420, 140};
+    DrawRectangle(0, 0, GetScreenWidth(), GetScreenHeight(), {0, 0, 0, 120});
+    GuiWindowBox(win, title);                                 // no closing: a choice is required
+    Resource chosen = Resource::None;
+    for (int i = 0; i < 5; i++) {
+        Rectangle b = {win.x + 20 + i * 78, win.y + 45, 68, 68};
+        Vector2 m = GetMousePosition();
+        DrawRectangleRec(b, resourceColor(static_cast<Resource>(i)));
+        DrawRectangleLinesEx(b, 2, CheckCollisionPointRec(m, b) ? YELLOW : BLACK);
+        drawCenteredText(resourceName(static_cast<Resource>(i)), {b.x + b.width / 2, b.y + b.height + 10}, 12, DARKGRAY);
+        if (CheckCollisionPointRec(m, b) && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) chosen = static_cast<Resource>(i);
+    }
+    return chosen;
 }

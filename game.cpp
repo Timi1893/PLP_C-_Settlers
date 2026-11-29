@@ -124,7 +124,7 @@ void Game::handleGameClick(BoardLayout& layout, Board& board, Vector2 p, int las
     Player& player = players[currentPlayer];
 
     // --- robber: must be resolved before anything else this turn ---
-    if (lastRoll == 7 && !robberMoved) {
+    if ((lastRoll == 7 && !robberMoved) || knightRobber) {
         int t = tileAt(layout, p);
         if (t == NONE || t == board.robberTile) {
             showError = true;
@@ -133,6 +133,7 @@ void Game::handleGameClick(BoardLayout& layout, Board& board, Vector2 p, int las
         }
         board.robberTile = t;
         robberMoved = true;
+        knightRobber = false;
 
         // only enter steal mode if someone on this tile actually has cards
         robberyActive = false;
@@ -266,14 +267,18 @@ void Game::handleGameClick(BoardLayout& layout, Board& board, Vector2 p, int las
             } // must touch player's building
 
             roadPlacementAllowed:
-            if (player.resources[Resource::Wood] < 1 || player.resources[Resource::Brick] < 1) {
-                showError = true;
-                errorMessage = "Not enough resources to place road.";
-                return;
-            }
             if (player.buildings[BuildingType::Road] <= 0) return;
-            player.resources[Resource::Wood]--;
-            player.resources[Resource::Brick]--;
+            if (freeRoads > 0) {
+                freeRoads--;                                   // Road Building card
+            } else {
+                if (player.resources[Resource::Wood] < 1 || player.resources[Resource::Brick] < 1) {
+                    showError = true;
+                    errorMessage = "Not enough resources to place road.";
+                    return;
+                }
+                player.resources[Resource::Wood]--;
+                player.resources[Resource::Brick]--;
+            }
             road.owner = currentPlayer;
             player.buildings[BuildingType::Road]--;
         }
@@ -368,6 +373,11 @@ void Game::computeVictoryPoints(Board& board) {
         if (player.id == playerWithLongestRoad) {
             player.points += 2;
         }
+        if (player.id == playerWithLargestArmy) {
+            player.points += 2;
+        }
+        player.points += (int)std::count(player.devCards.begin(), player.devCards.end(), DevCard::VictoryPoint);
+        player.points += (int)std::count(player.newDevCards.begin(), player.newDevCards.end(), DevCard::VictoryPoint);
     }
 }
 
@@ -386,4 +396,104 @@ void Game::computeLongestRoad(Board& board) {
     int best = playerWithLongestRoad == NONE ? 4 : length[playerWithLongestRoad];
     for (int p = 0; p < 4; ++p)
         if (length[p] > best) { best = length[p]; playerWithLongestRoad = p; }
+}
+
+
+void Game::createDevDeck() {
+    devDeck.clear();
+    devDeck.insert(devDeck.end(), 14, DevCard::Knight);
+    devDeck.insert(devDeck.end(),  5, DevCard::VictoryPoint);
+    devDeck.insert(devDeck.end(),  2, DevCard::RoadBuilding);
+    devDeck.insert(devDeck.end(),  2, DevCard::YearOfPlenty);
+    devDeck.insert(devDeck.end(),  2, DevCard::Monopoly);
+    std::shuffle(devDeck.begin(), devDeck.end(), rng);
+}
+
+void Game::buyDevCard() {
+    Player& player = players[currentPlayer];
+    if (devDeck.empty()) {
+        showError = true; errorMessage = "No development cards left.";
+        return;
+    }
+    if (player.resources[Resource::Ore] < 1 || player.resources[Resource::Wool] < 1 || player.resources[Resource::Grain] < 1) {
+        showError = true; errorMessage = "Need 1 Ore, 1 Wool and 1 Grain.";
+        return;
+    }
+    player.resources[Resource::Ore]--;
+    player.resources[Resource::Wool]--;
+    player.resources[Resource::Grain]--;
+
+    lastBoughtCard = devDeck.back();
+    devDeck.pop_back();
+    player.newDevCards.push_back(lastBoughtCard);
+    showBoughtCard = true;
+}
+
+void Game::playDevCard(DevCard card) {
+    Player& player = players[currentPlayer];
+    if (card == DevCard::VictoryPoint) return;                     // counted automatically
+    if (devCardPlayedThisTurn) {
+        showError = true; errorMessage = "Only one development card per turn.";
+        return;
+    }
+    auto it = std::find(player.devCards.begin(), player.devCards.end(), card);
+    if (it == player.devCards.end()) {
+        showError = true; errorMessage = "Cards bought this turn can be played next turn.";
+        return;
+    }
+    player.devCards.erase(it);
+    devCardPlayedThisTurn = true;
+
+    switch (card) {
+        case DevCard::Knight:
+            player.knightsPlayed++;
+            computeLargestArmy();
+            knightRobber = true;                                    // next board click moves the robber
+            break;
+        case DevCard::RoadBuilding:
+            freeRoads = std::min(2, player.buildings[BuildingType::Road]);
+            break;
+        case DevCard::YearOfPlenty:
+            pendingChoice = PendingChoice::YearOfPlenty;
+            yearOfPlentyLeft = 2;
+            break;
+        case DevCard::Monopoly:
+            pendingChoice = PendingChoice::Monopoly;
+            break;
+        case DevCard::VictoryPoint:
+            break;
+    }
+}
+
+void Game::resolveResourceChoice(Resource r) {
+    Player& player = players[currentPlayer];
+    if (pendingChoice == PendingChoice::YearOfPlenty) {
+        player.resources[r]++;
+        if (--yearOfPlentyLeft <= 0) pendingChoice = PendingChoice::None;
+    } else if (pendingChoice == PendingChoice::Monopoly) {
+        for (Player& other : players) {
+            if (other.id == player.id) continue;
+            player.resources[r] += other.resources[r];
+            other.resources[r] = 0;
+        }
+        pendingChoice = PendingChoice::None;
+    }
+}
+
+void Game::endTurnDevCards() {
+    for (Player& p : players) {
+        p.devCards.insert(p.devCards.end(), p.newDevCards.begin(), p.newDevCards.end());
+        p.newDevCards.clear();
+    }
+    devCardPlayedThisTurn = false;
+    knightRobber = false;
+    freeRoads = 0;
+    pendingChoice = PendingChoice::None;
+    showBoughtCard = showDevCardsDialog = false;
+}
+
+void Game::computeLargestArmy() {
+    int best = playerWithLargestArmy == NONE ? 2 : players[playerWithLargestArmy].knightsPlayed;
+    for (int p = 0; p < 4; ++p)
+        if (players[p].knightsPlayed > best) { best = players[p].knightsPlayed; playerWithLargestArmy = p; }
 }
