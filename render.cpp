@@ -257,8 +257,14 @@ void drawGameSideboard(const Game& game, int lastRoll) {
         const Player& pl = game.players[p];
         Color nameColor = p == game.currentPlayer ? YELLOW : RAYWHITE;
         DrawRectangle(x, y + 2, 16, 16, playerColor(p));
-        if (p == game.playerWithLongestRoad)
+        if (p == game.playerWithLongestRoad && p == game.playerWithLargestArmy) {
             DrawText(TextFormat("%s (%d) [LONGEST ROAD]", pl.name.c_str(), pl.points), x + 24, y, 20, nameColor);
+            DrawText(TextFormat("[LARGEST ARMY]"), x + 150, y + 26, 20, nameColor);
+        }
+        else if (p == game.playerWithLongestRoad)
+            DrawText(TextFormat("%s (%d) [LONGEST ROAD]", pl.name.c_str(), pl.points), x + 24, y, 20, nameColor);
+        else if (p == game.playerWithLargestArmy)
+            DrawText(TextFormat("%s (%d) [LARGEST ARMY]", pl.name.c_str(), pl.points), x + 24, y, 20, nameColor);
         else
             DrawText(TextFormat("%s (%d)", pl.name.c_str(), pl.points), x + 24, y, 20, nameColor);
 

@@ -333,6 +333,12 @@ void Game::handleTradeClick(Vector2 o, Vector2 p) {
                 errorMessage = "Not enough resources to offer for trade.";
                 return;
             }
+            if (players[tradeTargetPlayer].resources[tradeRequestResource] < 1) {
+                tradeOfferResource = Resource::None;
+                showError = true;
+                errorMessage = "Not enough resources that are requested for trade.";
+                return;
+            }
             players[tradeTargetPlayer].resources[tradeRequestResource] -= 1;
             players[tradeTargetPlayer].resources[tradeOfferResource] += 1;
             player.resources[tradeOfferResource] -= 1;
